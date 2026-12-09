@@ -16,7 +16,7 @@ jobs:
   claude:
     # Only humans who can push (OWNER / MEMBER / COLLABORATOR) mentioning @claude.
     # Anyone can comment on a public repo, so without this check an outsider could
-    # drive the agent while it holds contents:write and ANTHROPIC_API_KEY.
+    # drive the agent while it holds contents:write and CLAUDE_CODE_OAUTH_TOKEN.
     if: |
       github.actor != 'claude[bot]' &&
       github.actor != 'github-actions[bot]' &&
@@ -52,7 +52,7 @@ jobs:
       # anthropics/claude-code-action v1.0.296
       - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: >-
-            --max-turns 40
+            --max-turns 30
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm ci),Bash(npm test:*),Bash(npm run build),Bash(npx tsx:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*)"

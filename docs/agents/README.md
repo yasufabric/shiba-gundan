@@ -35,11 +35,33 @@
 - **フォークからの PR は review も rebase もしない。**
 - review は PR のコードをチェックアウトせず、実行もしない（差分を読むだけ）。
 
-## 必要なシークレット
+## 必要なシークレット（Claude Pro のトークン）
 
-- **`ANTHROPIC_API_KEY`**（リポジトリの Actions シークレット）。Claude を呼ぶのに使う。core-game の `claude.yml` と同じ名前。
-- 追加のしかた: リポジトリの **Settings → Secrets and variables → Actions → New repository secret** で、Name に `ANTHROPIC_API_KEY`、Secret に Anthropic の API キーを入れる。
+Claude Pro のサブスクで動かす。API キー（`ANTHROPIC_API_KEY`）は使わない。
+
+1. 自分の PC で、Claude Code CLI に **Pro アカウントでログインした状態**で `claude setup-token` を実行する。
+2. 出てきたトークンを、リポジトリのシークレット **`CLAUDE_CODE_OAUTH_TOKEN`** として登録する。
+   リポジトリの **Settings → Secrets and variables → Actions → New repository secret** → Name に `CLAUDE_CODE_OAUTH_TOKEN`、Secret にトークンを貼る。
+
 - これがないと、エージェントのジョブは Claude のステップで失敗する。
+- トークンは表示も共有もしないこと。
+
+### 使用量について
+
+- 工場が Claude を使う分は、**Claude Pro プランの使用上限**に数えられる。API の従量課金ではないが、使いすぎると上限に達して、しばらく使えなくなることがある。
+- 控えめにするために、各エージェントの `claude_args` に `--max-turns`（1回の実行で Claude が動けるターン数の上限）を入れてある。
+
+  | エージェント | `--max-turns` |
+  | --- | --- |
+  | bump-deps | 30 |
+  | triage | 40 |
+  | review | 25 |
+  | plan | 25 |
+  | build | 50 |
+  | rebase | 25 |
+  | @claude（claude.yml） | 30 |
+
+- ほかに控えめにするコツ: 同じイシューや PR に何度もラベルやコメントを付けない。大きな変更は `plan: run` で分けてから build する。
 
 ## 必要なラベル（手で作る）
 
