@@ -36,6 +36,7 @@
 - **Claude は commit も push もしない。** ファイルを編集するだけで、ブランチ作成・commit・ポリシーチェック・`npm test`/`npm run build`・push はワークフロー側（`.github/factory/commit-and-push.sh`）がやる。テストかビルドが落ちたら push しない。
 - **外部の人が書いたイシューは読むだけ。** イシューの作者が OWNER/MEMBER/COLLABORATOR でないとき、triage は編集ツールなしで調査とコメントだけする（修正の PR は出さない）。
 - 各 Claude ステップは `--permission-mode acceptEdits`（レビューと plan は `default`）で、許可リストにないコマンドは通らない。`WebFetch` / `WebSearch` は禁止。
+- **既存のブランチは上書きしない。** 同じ名前の工場ブランチがすでにあって、この run に無いコミット（人の手直しなど）があるときは push しません。
 - 同時実行（concurrency）は、オーナーとコラボレーターのイベントだけイシュー／PR 番号ごとにまとめる。それ以外の人のコメントは別グループなので、待機中の `plan: approved` などを取り消せない。
 - review は PR のコードをチェックアウトせず、実行もしない（差分を読むだけ）。
 

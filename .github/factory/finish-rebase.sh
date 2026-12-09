@@ -24,6 +24,21 @@ if [ "$STATUS" = "conflict" ]; then
   in_rebase || abort_and_report "rebase が途中で止まっている状態を確認できなかったので中止しました。"
   conflicted="$tmp/conflicted.txt"
 
+  # Claude's own verdict. Only a strict true lets the rebase continue.
+  resolved="$(printf '%s' "${OUTPUT:-}" | jq -r 'if type == "object" and (.resolved | type) == "boolean" then (.resolved | tostring) else "missing" end' 2>/dev/null || echo missing)"
+  [ "$resolved" = "true" ] || abort_and_report "Claude が「すべて解消した」と報告しなかったので（resolved=${resolved}）、rebase を中止しました。人が解消してください。"
+
+  # Modify/delete conflicts leave no conflict markers, so a marker check cannot tell
+  # whether the file was kept or deleted on purpose. Leave those to a person.
+  md=""
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    stages="$(git ls-files -u -- "$f" | awk '{print $3}' | sort -u | tr -d '\n')"
+    case "$stages" in *2*) ;; *) md="${md}${f} " ;; esac
+    case "$stages" in *3*) ;; *) md="${md}${f} " ;; esac
+  done < "$conflicted"
+  [ -z "$md" ] || abort_and_report "片方が削除し、もう片方が変更したコンフリクトがあるので rebase を中止しました（マーカーが出ないため自動では判断しません）: ${md}"
+
   # Claude resolves files in the working tree and does not run git. A file is resolved when
   # it has no conflict markers left; only then is it staged, and only the files that conflicted.
   unresolved=""

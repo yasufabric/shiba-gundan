@@ -41,9 +41,15 @@ if ! run_checks > "${RUNNER_TEMP:-/tmp}/checks.log" 2>&1; then
   finish false "not pushed: npm ci / npm test / npm run build failed" true false
 fi
 
-# The branch is the factory's own. If an earlier run left it behind, replace it,
-# but only if it still points where we just saw it.
+# Never overwrite what is already on the branch. If an earlier run or a person left
+# commits there, push only when it is a fast-forward; otherwise stop and say so.
 tip="$(gitx ls-remote "$repo_url" "refs/heads/${BRANCH}" | cut -f1)"
+if [ -n "$tip" ]; then
+  git fetch -q --no-tags "$repo_url" "+refs/heads/${BRANCH}:refs/remotes/factory-existing/${BRANCH}"
+  if ! git merge-base --is-ancestor "$tip" HEAD; then
+    finish false "not pushed: ${BRANCH} already exists and has commits this run does not contain (for example manual fixes). Nothing was overwritten. Review that branch, or delete it and run again." true false
+  fi
+fi
 gitx push --force-with-lease="refs/heads/${BRANCH}:${tip}" "$repo_url" "HEAD:refs/heads/${BRANCH}"
 dispatch_ci "$BRANCH"
 finish true "pushed ${BRANCH} at $(git rev-parse --short HEAD): ${reason}" true "$auto_merge"
