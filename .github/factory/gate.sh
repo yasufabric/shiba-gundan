@@ -18,8 +18,17 @@ agent=""
 who="$GITHUB_ACTOR"
 
 case "$ev" in
-  schedule|workflow_dispatch)
+  schedule)
     agent="bump-deps"; who=""; number="" ;;
+  workflow_dispatch)
+    who=""
+    input_agent="$(jq -r '.inputs.agent // ""' "$GITHUB_EVENT_PATH")"
+    input_number="$(jq -r '.inputs.number // ""' "$GITHUB_EVENT_PATH")"
+    if [ "$input_agent" = "review" ] && [[ "$input_number" =~ ^[0-9]+$ ]]; then
+      agent="review"; number="$input_number"
+    else
+      agent="bump-deps"; number=""
+    fi ;;
   issues)
     case "$action" in
       opened|reopened)
@@ -74,11 +83,23 @@ fi
 trusted="true"
 if [ -n "$who" ]; then
   trusted="false"
+  # author_association of whoever caused the event, where the payload has it.
+  assoc=""
+  case "$ev" in
+    issue_comment) assoc="$(jq -r '.comment.author_association // ""' "$GITHUB_EVENT_PATH")" ;;
+    issues) [ "$action" != "labeled" ] && assoc="$(jq -r '.issue.author_association // ""' "$GITHUB_EVENT_PATH")" ;;
+    pull_request_target) [ "$action" != "labeled" ] && assoc="$(jq -r '.pull_request.author_association // ""' "$GITHUB_EVENT_PATH")" ;;
+  esac
   case "$who" in
     *"[bot]") ;;
     *)
-      perm="$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${who}/permission" --jq '.permission' 2>/dev/null || echo none)"
-      case "$perm" in admin|maintain|write) trusted="true" ;; esac ;;
+      if [ "$who" = "${GITHUB_REPOSITORY%%/*}" ]; then
+        trusted="true"
+      else
+        case "$assoc" in OWNER|MEMBER|COLLABORATOR) trusted="true" ;; esac
+        perm="$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${who}/permission" --jq '.permission' 2>/dev/null || echo none)"
+        case "$perm" in admin|maintain|write) trusted="true" ;; esac
+      fi ;;
   esac
 fi
 

@@ -15,4 +15,13 @@ if [ -n "$existing" ]; then
 fi
 url="$(gh pr create --base "$BASE" --head "$BRANCH" --title "$TITLE" --body-file "$BODY_FILE")"
 echo "$url"
-echo "pr=${url##*/}" >> "$GITHUB_OUTPUT"; echo "created=true" >> "$GITHUB_OUTPUT"
+pr="${url##*/}"
+created=true
+echo "pr=${pr}" >> "$GITHUB_OUTPUT"; echo "created=true" >> "$GITHUB_OUTPUT"
+
+# Review the new pull request. A pull request opened with GITHUB_TOKEN does not
+# start pull_request_target workflows, so ask the factory to review it.
+if [ "${created:-false}" = "true" ] && [ -n "${pr:-}" ]; then
+  gh workflow run factory.yml --ref "$BASE" -f agent=review -f number="$pr" ||
+    echo "could not start review (the job needs actions: write)"
+fi

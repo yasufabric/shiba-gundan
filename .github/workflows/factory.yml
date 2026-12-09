@@ -10,6 +10,16 @@ on:
   schedule:
     - cron: "0 2 * * 1" # Monday 11:00 JST
   workflow_dispatch:
+    inputs:
+      agent:
+        description: "Run review on one pull request (used by the factory itself)"
+        type: choice
+        options: [review, bump-deps]
+        default: bump-deps
+      number:
+        description: "Pull request number (for review)"
+        type: string
+        default: ""
   issues:
     types: [opened, reopened, labeled]
   issue_comment:
@@ -54,6 +64,7 @@ jobs:
     permissions:
       contents: write # push the bump branch
       pull-requests: write # open the pull request, enable auto-merge
+      actions: write # start the review job for the new pull request
       id-token: write # claude-code-action exchanges an OIDC token for its GitHub App token
     steps:
       # actions/checkout v4.4.0
@@ -114,6 +125,7 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+      actions: write # start the review job for the new pull request
       id-token: write
     steps:
       # actions/checkout v4.4.0
@@ -298,6 +310,7 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+      actions: write # start the review job for the new pull request
       id-token: write
     steps:
       # actions/checkout v4.4.0

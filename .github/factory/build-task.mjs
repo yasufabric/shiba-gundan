@@ -25,8 +25,9 @@ function gh(...a) {
 
 function out(o) {
   let s = "";
+  const delim = `FACTORY_EOF_${randomUUID()}`;
   for (const [k, v] of Object.entries(o)) {
-    if (typeof v === "string" && v.includes("\n")) s += `${k}<<FACTORY_EOF_${randomUUID()}\n${v}\nFACTORY_EOF_${randomUUID()}\n`;
+    if (typeof v === "string" && v.includes("\n")) s += `${k}<<${delim}\n${v}\n${delim}\n`;
     else s += `${k}=${v}\n`;
   }
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, s);
@@ -59,7 +60,7 @@ if (mode === "implement" || (labels.includes("implement: run") && !labels.includ
 if (!labels.includes("plan: approved")) done({ reason: "plan: approved label is not on the issue" });
 
 const comments = JSON.parse(gh("api", "--paginate", `repos/${repo}/issues/${issue}/comments`, "--jq", "[.[] | {body, user: .user.login}]"));
-const boards = comments.filter((c) => c.user === "claude[bot]" || c.user === "github-actions[bot]" || c.user === "claude")
+const boards = comments.filter((c) => c.user === "claude[bot]" || c.user === "github-actions[bot]" || c.user === "claude" || c.user === repo.split("/")[0])
   .filter((c) => (c.body ?? "").includes("<!-- factory-plan:v1 -->"));
 if (boards.length === 0) done({ reason: "no plan board comment found" });
 const boardText = boards[boards.length - 1].body;
