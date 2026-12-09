@@ -2,11 +2,10 @@ name: CI
 
 on:
   pull_request:
-  # Factory branches (Claude pushes them with the Claude GitHub App). A pull request
-  # opened by the factory with GITHUB_TOKEN does not start pull_request workflows,
-  # so the checks run on the branch push instead and show on the pull request.
-  push:
-    branches: ["factory/**"]
+  # The factory pushes and opens pull requests with GITHUB_TOKEN, which does not start
+  # pull_request workflows. It starts this workflow on the branch instead, and the run
+  # shows on the pull request.
+  workflow_dispatch:
 
 jobs:
   build:

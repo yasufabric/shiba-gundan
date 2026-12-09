@@ -61,4 +61,4 @@ GitHub Pages へのデプロイは `main` への push で `.github/workflows/dep
 - `@claude` とコメントすると、頼んだことをやってくれる
 
 動かせるのは push できる人だけ。マージは基本人がする。
-くわしい使い方と、必要なシークレット（Claude Pro の `CLAUDE_CODE_OAUTH_TOKEN`）・ラベルは [docs/agents/README.md](docs/agents/README.md) に。
+くわしい使い方と、必要なシークレット（Claude Pro の `CLAUDE_CODE_OAUTH_TOKEN`）・ラベル・リポジトリ設定（「Allow GitHub Actions to create and approve pull requests」）は [docs/agents/README.md](docs/agents/README.md) に。

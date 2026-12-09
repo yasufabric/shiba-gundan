@@ -75,11 +75,6 @@ case "$ev" in
     esac ;;
 esac
 
-# A /review typed by the factory on its own pull request is how rebase hands over to review.
-if [ "$agent" = "review" ] && [ "$ev" = "issue_comment" ] && [ "$comment_author" = "github-actions[bot]" ]; then
-  who=""
-fi
-
 trusted="true"
 if [ -n "$who" ]; then
   trusted="false"

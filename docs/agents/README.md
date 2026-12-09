@@ -33,6 +33,10 @@
 - **権限は最小限。** ワークフロー全体は `permissions: {}` で、ジョブごとに必要なものだけ付ける。
 - **ゲームのコードは自動マージしない。** `.agents/policy.json` の `auto_merge` で、bump-deps の `package.json` / `package-lock.json` だけを許している。`.github/`・`.agents/`・`docs/agents/` は、ポリシーに何が書いてあっても自動マージしない。
 - **フォークからの PR は review も rebase もしない。**
+- **Claude は commit も push もしない。** ファイルを編集するだけで、ブランチ作成・commit・ポリシーチェック・`npm test`/`npm run build`・push はワークフロー側（`.github/factory/commit-and-push.sh`）がやる。テストかビルドが落ちたら push しない。
+- **外部の人が書いたイシューは読むだけ。** イシューの作者が OWNER/MEMBER/COLLABORATOR でないとき、triage は編集ツールなしで調査とコメントだけする（修正の PR は出さない）。
+- 各 Claude ステップは `--permission-mode acceptEdits`（レビューと plan は `default`）で、許可リストにないコマンドは通らない。`WebFetch` / `WebSearch` は禁止。
+- 同時実行（concurrency）は、オーナーとコラボレーターのイベントだけイシュー／PR 番号ごとにまとめる。それ以外の人のコメントは別グループなので、待機中の `plan: approved` などを取り消せない。
 - review は PR のコードをチェックアウトせず、実行もしない（差分を読むだけ）。
 
 ## 必要なシークレット（Claude Pro のトークン）
@@ -62,6 +66,11 @@ Claude Pro のサブスクで動かす。API キー（`ANTHROPIC_API_KEY`）は�
   | @claude（claude.yml） | 30 |
 
 - ほかに控えめにするコツ: 同じイシューや PR に何度もラベルやコメントを付けない。大きな変更は `plan: run` で分けてから build する。
+
+## 必要なリポジトリ設定（手で変える）
+
+- **Settings → Actions → General → Workflow permissions → 「Allow GitHub Actions to create and approve pull requests」をオン。** 工場は `GITHUB_TOKEN` で PR を作るので、これがオフだと PR が作れない（ブランチは push されて、イシューに「作成リンク」がコメントされる）。
+- 任意: bump-deps の自動マージを使うなら、Settings → General → Pull Requests → 「Allow auto-merge」をオン。
 
 ## 必要なラベル（手で作る）
 
