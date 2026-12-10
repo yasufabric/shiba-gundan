@@ -8,4 +8,15 @@
 2. Claude が `.agents/skills/build/SKILL.md` にしたがって、タスクのファイル範囲の中で作り、`npm test` と `npm run build` を通す（作業ツリーを編集するだけ）。
 3. ワークフローが `factory/build-<番号>-<タスク>` に commit し、ポリシーとテスト・ビルドを確かめて push し、PR を出す。本文にマーカーを入れるので、マージされると次のタスクが始まる。
 
+## 修正ラウンド（fix round）
+
+oxc-factory の「Fix rounds」をまねたもの。build の PR（ブランチ `factory/build-*`）に review が changes requested を出したら、同じ run の `fix-round` ジョブが続けて動く。
+
+1. review ジョブが記録した要約とブロッキングな指摘（ジョブの出力。PR のコメントからは読まない）を Claude に渡す。review したコミットから PR が動いていたら何もしない。
+2. ワークフローは main の `.github/factory/` を先に写してから PR の head をチェックアウトする。Claude は作業ツリーを直して `npm test` と `npm run build` を通す（commit も push もしない）。
+3. ワークフロー（`.github/factory/finish-fix-round.sh` → `commit-and-push.sh`）が head の上に commit し、PR 全体をポリシーで確かめ、テストとビルドを通し、ラウンド開始時の head からの fast-forward のときだけ push する。CI と review をもう一度動かす。
+4. ラウンドごとに PR に `### 🏭 fix（自動 N/2 回目）` をコメントする（`<!-- factory-fix-round: N -->` 付き、github-actions[bot] のものだけ数える）。**1 PR につき 2 回まで**。3 回目が必要になったら、人が直すようにコメントして止まる。push できなかったラウンドも 1 回に数える。
+
+コンフリクトは修正ラウンドではなく rebase（`/merge` か `merge: run`）が扱う。
+
 マージは人がする。
