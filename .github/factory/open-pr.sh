@@ -18,7 +18,7 @@ if url="$(gh pr create --base "$BASE" --head "$BRANCH" --title "$TITLE" --body-f
   echo "$url"
   pr="${url##*/}"
   printf 'pr=%s\ncompare_url=%q\n' "$pr" "$compare_url" > "$out"
-  # A pull request opened with GITHUB_TOKEN does not start pull_request_target workflows,
+  # A pull request opened with GITHUB_TOKEN does not start pull_request workflows,
   # so ask the factory to review it. The review job allows exactly this bot for this dispatch.
   gh workflow run factory.yml --ref "$BASE" -f agent=review -f number="$pr" ||
     echo "could not start review (the job needs actions: write)"

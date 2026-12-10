@@ -41,6 +41,9 @@ case "$ev" in
           "plan: run") agent="plan" ;;
           "plan: approved"|"implement: run") agent="build" ;;
           "bug"|"claude-fix") agent="triage" ;;
+          # Labeling a pull request also sends the `issues` labeled event, which (unlike
+          # `pull_request`) still runs when the pull request has merge conflicts.
+          "merge: run") [ "$is_pr" = "true" ] && agent="rebase" ;;
         esac ;;
     esac ;;
   issue_comment)
@@ -54,10 +57,9 @@ case "$ev" in
         [ "$first_line" = "/triage" ] && agent="triage"
       fi
     fi ;;
-  pull_request_target)
+  pull_request|pull_request_target)
     case "$action" in
       opened|synchronize|reopened|ready_for_review) agent="review" ;;
-      labeled) [ "$label" = "merge: run" ] && agent="rebase" ;;
       closed)
         merged="$(jq -r '.pull_request.merged' "$GITHUB_EVENT_PATH")"
         if [ "$merged" = "true" ]; then
@@ -83,7 +85,7 @@ if [ -n "$who" ]; then
   case "$ev" in
     issue_comment) assoc="$(jq -r '.comment.author_association // ""' "$GITHUB_EVENT_PATH")" ;;
     issues) [ "$action" != "labeled" ] && assoc="$(jq -r '.issue.author_association // ""' "$GITHUB_EVENT_PATH")" ;;
-    pull_request_target) [ "$action" != "labeled" ] && assoc="$(jq -r '.pull_request.author_association // ""' "$GITHUB_EVENT_PATH")" ;;
+    pull_request|pull_request_target) [ "$action" != "labeled" ] && assoc="$(jq -r '.pull_request.author_association // ""' "$GITHUB_EVENT_PATH")" ;;
   esac
   case "$who" in
     *"[bot]") ;;
@@ -100,6 +102,39 @@ fi
 
 # Issues opened by others never start triage; someone who can push asks with /triage or a label.
 if [ "$trusted" != "true" ]; then agent=""; fi
+
+# Duplicate triage: opening an issue by the owner starts triage, and a `/triage` comment
+# right after starts it again. Runs for one issue share a concurrency group and go one at a
+# time, so when a `/triage` run starts, an earlier triage has already posted its comment.
+# `/triage` therefore reruns triage only if a person wrote something on the issue after the
+# last triage comment (new information). Otherwise it is skipped.
+if [ "$agent" = "triage" ] && [ "$ev" = "issue_comment" ] && [ -n "$number" ]; then
+  # No gh --jq here: with --paginate it prints one JSON array per page.
+  pages="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${number}/comments" 2>/dev/null || true)"
+  comments=""
+  if [ -n "$pages" ]; then
+    comments="$(printf '%s' "$pages" | jq -rs '[.[][]] | .[] | [.created_at, .user.login,
+       (if ((.body // "") | startswith("### 🏭 triage")) then "report"
+        elif (((.body // "") | split("\n")[0] | sub("\r$"; "") | sub("[[:space:]]+$"; "")) == "/triage") then "command"
+        else "other" end)] | @tsv' 2>/dev/null || true)"
+  fi
+  # A triage report counts only if github-actions[bot] posted it (nobody else can pose as one).
+  # `/triage` commands are not new information, so they never justify a rerun by themselves.
+  last_triage_at=""
+  last_info_at=""
+  while IFS=$'\t' read -r ctime clogin ckind; do
+    [ -n "$ctime" ] || continue
+    case "$ckind" in
+      report) [ "$clogin" = "github-actions[bot]" ] && last_triage_at="$ctime" ;;
+      command) ;;
+      *) case "$clogin" in *"bot"*) ;; *) last_info_at="$ctime" ;; esac ;;
+    esac
+  done <<< "$comments"
+  if [ -n "$last_triage_at" ] && [[ ! "$last_info_at" > "$last_triage_at" ]]; then
+    echo "/triage skipped: issue #${number} was already triaged and nobody added information after that. Comment new information, then /triage again."
+    agent=""
+  fi
+fi
 
 {
   echo "agent=${agent}"
