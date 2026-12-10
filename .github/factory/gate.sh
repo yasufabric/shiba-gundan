@@ -41,6 +41,9 @@ case "$ev" in
           "plan: run") agent="plan" ;;
           "plan: approved"|"implement: run") agent="build" ;;
           "bug"|"claude-fix") agent="triage" ;;
+          # Labeling a pull request also sends the `issues` labeled event, which (unlike
+          # `pull_request`) still runs when the pull request has merge conflicts.
+          "merge: run") [ "$is_pr" = "true" ] && agent="rebase" ;;
         esac ;;
     esac ;;
   issue_comment)
@@ -57,7 +60,6 @@ case "$ev" in
   pull_request|pull_request_target)
     case "$action" in
       opened|synchronize|reopened|ready_for_review) agent="review" ;;
-      labeled) [ "$label" = "merge: run" ] && agent="rebase" ;;
       closed)
         merged="$(jq -r '.pull_request.merged' "$GITHUB_EVENT_PATH")"
         if [ "$merged" = "true" ]; then
@@ -111,25 +113,26 @@ if [ "$agent" = "triage" ] && [ "$ev" = "issue_comment" ] && [ -n "$number" ]; t
   pages="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${number}/comments" 2>/dev/null || true)"
   comments=""
   if [ -n "$pages" ]; then
-    comments="$(printf '%s' "$pages" | jq -rs '[.[][]] | .[] | [.id, .user.login, ((.body // "") | startswith("### 🏭 triage"))] | @tsv' 2>/dev/null || true)"
+    comments="$(printf '%s' "$pages" | jq -rs '[.[][]] | .[] | [.created_at, .user.login,
+       (if ((.body // "") | startswith("### 🏭 triage")) then "report"
+        elif (((.body // "") | split("\n")[0] | sub("\r$"; "") | sub("[[:space:]]+$"; "")) == "/triage") then "command"
+        else "other" end)] | @tsv' 2>/dev/null || true)"
   fi
-  last_triage=""
-  while IFS=$'\t' read -r cid clogin ctriage; do
-    [ "$ctriage" = "true" ] && last_triage="$cid"
+  # A triage report counts only if github-actions[bot] posted it (nobody else can pose as one).
+  # `/triage` commands are not new information, so they never justify a rerun by themselves.
+  last_triage_at=""
+  last_info_at=""
+  while IFS=$'\t' read -r ctime clogin ckind; do
+    [ -n "$ctime" ] || continue
+    case "$ckind" in
+      report) [ "$clogin" = "github-actions[bot]" ] && last_triage_at="$ctime" ;;
+      command) ;;
+      *) case "$clogin" in *"bot"*) ;; *) last_info_at="$ctime" ;; esac ;;
+    esac
   done <<< "$comments"
-  if [ -n "$last_triage" ]; then
-    new_human="false"
-    seen="false"
-    while IFS=$'\t' read -r cid clogin ctriage; do
-      if [ "$seen" = "true" ]; then
-        case "$clogin" in *"bot"*) ;; *) new_human="true" ;; esac
-      fi
-      [ "$cid" = "$last_triage" ] && seen="true"
-    done <<< "$comments"
-    if [ "$new_human" != "true" ]; then
-      echo "/triage skipped: issue #${number} was already triaged and nobody commented after that. Comment new information, then /triage again."
-      agent=""
-    fi
+  if [ -n "$last_triage_at" ] && [[ ! "$last_info_at" > "$last_triage_at" ]]; then
+    echo "/triage skipped: issue #${number} was already triaged and nobody added information after that. Comment new information, then /triage again."
+    agent=""
   fi
 fi
 
