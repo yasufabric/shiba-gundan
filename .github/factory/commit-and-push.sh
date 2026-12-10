@@ -3,7 +3,9 @@
 # Claude never commits or pushes: the workflow does, so the branch, the identity, the
 # policy check and the credentials are all ours.
 #
-# Env: BRANCH, BASE, KIND (bump-deps|triage-fix|planned-task), MESSAGE, GH_TOKEN, GITHUB_REPOSITORY
+# Env: BRANCH, BASE, KIND (bump-deps|triage-fix|planned-task), MESSAGE, GH_TOKEN, GITHUB_REPOSITORY,
+#      EXPECT_TIP (optional: push only if the remote branch is still at this commit),
+#      SKIP_CHECKS (optional, 1: do not run npm here)
 # Writes $RUNNER_TEMP/push-result.env with: pushed, reason, policy_ok, auto_merge.
 set -euo pipefail
 here="$(dirname "$0")"
@@ -36,7 +38,11 @@ if [ "$policy_ok" != "true" ]; then
   finish false "not pushed: ${reason}" false false
 fi
 
-if ! run_checks > "${RUNNER_TEMP:-/tmp}/checks.log" 2>&1; then
+# SKIP_CHECKS=1: the fix round's push job, which must not run the pull request's code;
+# its work job ran the same checks on the same change.
+if [ "${SKIP_CHECKS:-}" = "1" ]; then
+  echo "checks skipped here: they ran in the fix round's work job"
+elif ! run_checks > "${RUNNER_TEMP:-/tmp}/checks.log" 2>&1; then
   tail -n 30 "${RUNNER_TEMP:-/tmp}/checks.log"
   finish false "not pushed: npm ci / npm test / npm run build failed" true false
 fi
@@ -44,6 +50,10 @@ fi
 # Never overwrite what is already on the branch. If an earlier run or a person left
 # commits there, push only when it is a fast-forward; otherwise stop and say so.
 tip="$(gitx ls-remote "$repo_url" "refs/heads/${BRANCH}" | cut -f1)"
+# A fix round moves the branch only from the head it started from (EXPECT_TIP).
+if [ -n "${EXPECT_TIP:-}" ] && [ "$tip" != "$EXPECT_TIP" ]; then
+  finish false "not pushed: ${BRANCH} moved while this run was working (expected ${EXPECT_TIP:0:7}, found ${tip:0:7}). Nothing was overwritten." true false
+fi
 if [ -n "$tip" ]; then
   git fetch -q --no-tags "$repo_url" "+refs/heads/${BRANCH}:refs/remotes/factory-existing/${BRANCH}"
   if ! git merge-base --is-ancestor "$tip" HEAD; then

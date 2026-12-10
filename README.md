@@ -56,6 +56,7 @@ GitHub Pages へのデプロイは `main` への push で `.github/workflows/dep
 - イシューを立てる（または `bug` ラベル、`/triage` コメント）→ **triage** が調べて、直せれば修正 PR を出す
 - PR が来る → **review** がレビューをコメントする
 - `plan: run` → **plan** がタスクボードを書く → `plan: approved` → **build** がタスクごとに PR を出す
+- build の PR に review が changes requested → **fix round** が直して push し、review に戻す（1 PR 2 回まで）
 - PR に `/merge` → **rebase** が main に載せ直して review へ
 - 毎週月曜 11:00（日本時間）→ **bump-deps** が依存を上げて PR を出す
 - `@claude` とコメントすると、頼んだことをやってくれる

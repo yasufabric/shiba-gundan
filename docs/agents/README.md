@@ -12,6 +12,7 @@
 | **review** | PR が開かれた／push された／ready になったとき、PR に `/review` とコメントしたとき、rebase のあと | `AGENTS.md` のルールと照らしてレビューし、approve か changes requested をコメントする | しない（人がする） |
 | **plan** | イシューに `plan: run` ラベルを付けたとき | タスクボード（チェックリスト付き）をイシューにコメントする | ― |
 | **build** | イシューに `plan: approved` か `implement: run` ラベルを付けたとき、build の PR がマージされたとき | ボードの次のタスク（依存がマージ済みのもの）を1つ作って PR を出す。`implement: run` ならイシューを1タスクとして作る | 人がする |
+| **fix round** | build の PR（`factory/build-*`）に review が changes requested を出したとき（自動） | review の指摘を受けて PR の head の上に直して commit し、fast-forward で push して review に戻す。1 PR 2 回まで、そのあとは人 | 人がする |
 | **rebase** | PR に `merge: run` ラベルを付けたとき、PR に `/merge` とコメントしたとき | `main` の先頭に rebase し、コンフリクトがあれば解消して push し、review に渡す | しない（人がする） |
 
 `/triage` `/review` `/merge` は、コメントの**1行目がそのコマンドだけ**のときに反応する。
