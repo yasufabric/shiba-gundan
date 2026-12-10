@@ -171,37 +171,211 @@ function drawSky(ctx: CanvasRenderingContext2D, _time: number): void {
   cloud(ctx, 40, 170, 0.6)
 }
 
-function drawBuildings(ctx: CanvasRenderingContext2D, time: number): void {
-  const scroll = (time * 28) % 160
-  const walls = ['#f2e4cc', '#cfdcea', '#f0c9b0', '#dfe8c8']
-  const shades = ['#d9c7a8', '#b3c4d8', '#d9a98c', '#c2ceaa']
+/** 決定的な擬似乱数（0〜1）。背景は一度焼いて使い回すので、毎回同じ荒野になる。 */
+function hash01(n: number): number {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453
+  return x - Math.floor(x)
+}
+
+/** 道路の外側の縁の x。side=-1 左、+1 右。drawRoad の道の形と同じ線。 */
+function roadEdgeX(side: number, y: number): number {
+  const near = project(side, 0)
+  const far = project(side, 980)
+  const nearX = near.x + side * 30
+  const farX = far.x
+  const bottom = VIEW_H + 40
+  const k = (y - far.y) / (bottom - far.y)
+  return farX + (nearX - farX) * k
+}
+
+function jaggedTop(ctx: CanvasRenderingContext2D, x: number, top: number, w: number, seed: number, amp: number): void {
+  // 崩れた屋上。左から右へ折れ線で描く（パスは呼び出し側で始める）。
+  const steps = 5
+  for (let i = 0; i <= steps; i += 1) {
+    const px = x + (w * i) / steps
+    const py = top + (hash01(seed + i * 7.3) - 0.35) * amp
+    ctx.lineTo(px, py)
+  }
+}
+
+/** 道路沿いの廃墟。崩れた壁、抜けた窓、鉄筋、瓦礫。 */
+function drawRuins(ctx: CanvasRenderingContext2D): void {
+  const walls = ['#a89880', '#8f8474', '#b3a48c', '#9a8b76']
+  const shades = ['#7d6f5c', '#6a6154', '#867866', '#716556']
   for (let side = -1; side <= 1; side += 2) {
-    for (let i = 0; i < 7; i += 1) {
-      const depth = ((i * 160 - scroll) % 1120 + 1120) % 1120
-      const t = depth / 1120
-      const y = LOOK.horizonY + 8 + t * 210
-      const h = 70 + (1 - t) * 120
-      const w = 46 + (i % 3) * 10
-      const x = side < 0 ? 8 + (1 - t) * 18 : VIEW_W - w - 8 - (1 - t) * 18
-      ctx.fillStyle = walls[i % walls.length]
-      ctx.fillRect(x, y - h, w, h)
-      ctx.fillStyle = shades[i % shades.length]
-      ctx.fillRect(x, y - h, w, 6)
-      ctx.fillRect(side < 0 ? x + w - 6 : x, y - h + 6, 6, h - 6)
-      ctx.strokeStyle = 'rgba(60, 50, 40, 0.35)'
-      ctx.lineWidth = 1.5
-      ctx.strokeRect(x, y - h, w, h)
-      for (let row = 0; row < 4; row += 1) {
-        for (let col = 0; col < 2; col += 1) {
-          const lit = (i + row + col) % 3 !== 0
-          const wx = x + 8 + col * 16
-          const wy = y - h + 14 + row * 18
-          ctx.fillStyle = lit ? '#bfe6ff' : '#8fb4d4'
-          ctx.fillRect(wx, wy, 8, 10)
-          if (lit) {
-            ctx.fillStyle = 'rgba(255,255,255,0.7)'
-            ctx.fillRect(wx, wy, 3, 4)
+    for (let i = 0; i < 6; i += 1) {
+      const seed = i * 13 + (side < 0 ? 0 : 101)
+      const t = (i + 0.15 + hash01(seed) * 0.3) / 6 // 0 遠景 〜 1 手前
+      const s = 0.28 + t * 0.9
+      const baseY = LOOK.horizonY + 4 + Math.pow(t, 1.35) * (VIEW_H - LOOK.horizonY + 120)
+      const w = (44 + hash01(seed + 1) * 26) * s * 1.25
+      const h = (70 + hash01(seed + 2) * 80) * s * 1.15
+      // 道の縁より外側に、少し重ねて置く
+      const edge = roadEdgeX(side, baseY)
+      const x = side < 0 ? edge + 10 * s - w : edge - 10 * s
+      const top = baseY - h
+
+      // 本体（屋上はギザギザ）
+      ctx.beginPath()
+      ctx.moveTo(x, baseY)
+      ctx.lineTo(x, top + 6 * s)
+      jaggedTop(ctx, x, top + 6 * s, w, seed, 22 * s)
+      ctx.lineTo(x + w, baseY)
+      ctx.closePath()
+      const wall = ctx.createLinearGradient(0, top, 0, baseY)
+      wall.addColorStop(0, walls[i % walls.length])
+      wall.addColorStop(1, shades[i % shades.length])
+      ctx.fillStyle = wall
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(45, 36, 28, 0.55)'
+      ctx.lineWidth = Math.max(1, 2 * s)
+      ctx.lineJoin = 'round'
+      ctx.stroke()
+
+      // 道路側の側面に陰
+      ctx.save()
+      ctx.clip()
+      ctx.fillStyle = 'rgba(40, 30, 22, 0.22)'
+      const sideW = 9 * s
+      ctx.fillRect(side < 0 ? x + w - sideW : x, top, sideW, h)
+      ctx.restore()
+
+      // 鉄筋（屋上から突き出す）
+      ctx.strokeStyle = '#4a3a2c'
+      ctx.lineWidth = Math.max(0.8, 1.4 * s)
+      for (let r = 0; r < 3; r += 1) {
+        const rx = x + w * (0.2 + r * 0.28) + hash01(seed + r) * 6 * s
+        const ry = top + 8 * s
+        ctx.beginPath()
+        ctx.moveTo(rx, ry)
+        ctx.lineTo(rx + (hash01(seed + r + 3) - 0.5) * 8 * s, ry - (8 + hash01(seed + r + 5) * 10) * s)
+        ctx.stroke()
+      }
+
+      // 窓：抜けた暗い穴。いくつかは割れてギザギザ。
+      const cols = w > 60 * s ? 3 : 2
+      const rows = Math.max(1, Math.floor((h - 30 * s) / (22 * s)))
+      for (let row = 0; row < rows; row += 1) {
+        for (let col = 0; col < cols; col += 1) {
+          const k = hash01(seed + row * 3.1 + col * 5.7)
+          if (k < 0.15) continue
+          const ww = 9 * s * 1.2
+          const wh = 12 * s * 1.2
+          const wx = x + (w / (cols + 1)) * (col + 1) - ww / 2
+          const wy = top + 22 * s + row * 22 * s
+          if (wy + wh > baseY - 6 * s) continue
+          ctx.fillStyle = k > 0.6 ? '#3a3028' : '#4a3e32'
+          ctx.fillRect(wx, wy, ww, wh)
+          if (k > 0.8) {
+            ctx.fillStyle = wall
+            ctx.beginPath()
+            ctx.moveTo(wx, wy)
+            ctx.lineTo(wx + ww * 0.6, wy)
+            ctx.lineTo(wx, wy + wh * 0.5)
+            ctx.closePath()
+            ctx.fill()
           }
+        }
+      }
+
+      // 壁のひび
+      ctx.strokeStyle = 'rgba(40, 30, 22, 0.45)'
+      ctx.lineWidth = Math.max(0.7, 1.2 * s)
+      const cx = x + w * (0.3 + hash01(seed + 9) * 0.4)
+      ctx.beginPath()
+      ctx.moveTo(cx, top + h * 0.35)
+      ctx.lineTo(cx + 5 * s, top + h * 0.5)
+      ctx.lineTo(cx - 3 * s, top + h * 0.62)
+      ctx.lineTo(cx + 4 * s, top + h * 0.78)
+      ctx.stroke()
+
+      // 足元の瓦礫
+      for (let r = 0; r < 4; r += 1) {
+        const rw = (8 + hash01(seed + r + 11) * 12) * s
+        const rh = (4 + hash01(seed + r + 15) * 6) * s
+        const rx = x + hash01(seed + r + 21) * (w + 14 * s) - 7 * s
+        const ry = baseY - rh * 0.6 + hash01(seed + r + 31) * 8 * s
+        ctx.save()
+        ctx.translate(rx, ry)
+        ctx.rotate((hash01(seed + r + 41) - 0.5) * 0.6)
+        ctx.fillStyle = r % 2 ? '#8c7e6a' : '#a3927a'
+        ctx.fillRect(-rw / 2, -rh / 2, rw, rh)
+        ctx.strokeStyle = 'rgba(45, 36, 28, 0.5)'
+        ctx.lineWidth = Math.max(0.6, 1 * s)
+        ctx.strokeRect(-rw / 2, -rh / 2, rw, rh)
+        ctx.restore()
+      }
+    }
+  }
+}
+
+/** コンクリートのバリケード（黄黒の斜め帯）と土のう。道路の縁に沿って並べる。 */
+function drawBarricades(ctx: CanvasRenderingContext2D): void {
+  const spots: { side: number; t: number; kind: 'block' | 'bags' }[] = [
+    { side: -1, t: 0.18, kind: 'bags' },
+    { side: 1, t: 0.3, kind: 'block' },
+    { side: -1, t: 0.45, kind: 'block' },
+    { side: 1, t: 0.58, kind: 'bags' },
+    { side: -1, t: 0.72, kind: 'bags' },
+    { side: 1, t: 0.84, kind: 'block' },
+  ]
+  for (const [n, spot] of spots.entries()) {
+    const s = 0.3 + spot.t * 0.95
+    const baseY = LOOK.horizonY + 10 + Math.pow(spot.t, 1.3) * (VIEW_H - LOOK.horizonY - 40)
+    const edge = roadEdgeX(spot.side, baseY)
+    const x = edge + spot.side * 4 * s
+    if (spot.kind === 'block') {
+      const w = 70 * s
+      const h = 30 * s
+      const topW = w * 0.72
+      const x0 = spot.side < 0 ? x - w : x
+      ctx.beginPath()
+      ctx.moveTo(x0, baseY)
+      ctx.lineTo(x0 + (w - topW) * 0.35, baseY - h * 0.55)
+      ctx.lineTo(x0 + (w - topW) / 2, baseY - h)
+      ctx.lineTo(x0 + (w + topW) / 2, baseY - h)
+      ctx.lineTo(x0 + w - (w - topW) * 0.35, baseY - h * 0.55)
+      ctx.lineTo(x0 + w, baseY)
+      ctx.closePath()
+      ctx.fillStyle = '#b9b2a6'
+      ctx.fill()
+      ctx.save()
+      ctx.clip()
+      // 斜めの帯
+      for (let k = -2; k < 8; k += 1) {
+        ctx.fillStyle = k % 2 ? '#e0b23a' : '#2e2a26'
+        ctx.beginPath()
+        const sx = x0 + k * 14 * s
+        ctx.moveTo(sx, baseY)
+        ctx.lineTo(sx + 7 * s, baseY)
+        ctx.lineTo(sx + 7 * s + h * 0.6, baseY - h)
+        ctx.lineTo(sx + h * 0.6, baseY - h)
+        ctx.closePath()
+        ctx.fill()
+      }
+      ctx.restore()
+      ctx.strokeStyle = INK
+      ctx.lineWidth = Math.max(1, 2.2 * s)
+      ctx.lineJoin = 'round'
+      ctx.stroke()
+    } else {
+      // 土のうを 3 段
+      const bw = 22 * s
+      const bh = 10 * s
+      const rows = [3, 2, 1]
+      for (let row = 0; row < rows.length; row += 1) {
+        const count = rows[row]
+        for (let c = 0; c < count; c += 1) {
+          const off = (c - (count - 1) / 2) * bw * 0.95
+          const cx = x + spot.side * (bw * 1.6) + off
+          const cy = baseY - bh * 0.5 - row * bh * 0.85
+          ctx.beginPath()
+          ctx.ellipse(cx, cy, bw / 2, bh / 2, 0, 0, Math.PI * 2)
+          ctx.fillStyle = (row + c + n) % 2 ? '#b59a6a' : '#c4aa7a'
+          ctx.fill()
+          ctx.strokeStyle = INK
+          ctx.lineWidth = Math.max(0.8, 1.6 * s)
+          ctx.stroke()
         }
       }
     }
@@ -214,9 +388,10 @@ function drawRoad(ctx: CanvasRenderingContext2D, time: number): void {
   const farL = project(-1, 980)
   const farR = project(1, 980)
   const bottom = VIEW_H + 40
+  // 道の外は荒野。乾いた砂と土の色。
   const walk = ctx.createLinearGradient(0, LOOK.horizonY, 0, VIEW_H)
-  walk.addColorStop(0, '#b9d89a')
-  walk.addColorStop(1, '#8fbf6e')
+  walk.addColorStop(0, '#d8c39a')
+  walk.addColorStop(1, '#b89a6c')
   ctx.fillStyle = walk
   ctx.fillRect(0, LOOK.horizonY + 6, VIEW_W, VIEW_H - LOOK.horizonY)
 
@@ -1026,7 +1201,7 @@ function paintVignette(ctx: CanvasRenderingContext2D): void {
   ctx.fillRect(0, 0, VIEW_W, VIEW_H)
 }
 
-/** 空・ビル・道・端の暗がり。サイズが変わるまで同じ絵を貼る。 */
+/** 空・道・荒野の廃墟とバリケード・端の暗がり。サイズが変わるまで同じ絵を貼る。 */
 function ensureBackdrop(pixelW: number, pixelH: number): HTMLCanvasElement {
   const key = `${pixelW}x${pixelH}`
   if (backdrop && backdropKey === key) return backdrop
@@ -1037,8 +1212,10 @@ function ensureBackdrop(pixelW: number, pixelH: number): HTMLCanvasElement {
   if (baked) {
     baked.setTransform(canvas.width / VIEW_W, 0, 0, canvas.height / VIEW_H, 0, 0)
     drawSky(baked, 0)
-    drawBuildings(baked, 0)
     drawRoad(baked, 0)
+    // 廃墟とバリケードは地面のあとに描く（先に描くと地面に隠れる）。
+    drawRuins(baked)
+    drawBarricades(baked)
     paintVignette(baked)
   }
   backdrop = canvas
