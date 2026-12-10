@@ -48,3 +48,17 @@ npm run preview
 
 GitHub Pages へのデプロイは `main` への push で `.github/workflows/deploy.yml` が行う。
 リポジトリの Settings > Pages > Build and deployment > Source を **GitHub Actions** にしておく。
+
+## 🏭 自動メンテナンス（factory）
+
+[oxc-factory](https://github.com/oxc-project/oxc-factory) のしくみを GitHub Actions と Claude でまねしたもの。
+
+- イシューを立てる（または `bug` ラベル、`/triage` コメント）→ **triage** が調べて、直せれば修正 PR を出す
+- PR が来る → **review** がレビューをコメントする
+- `plan: run` → **plan** がタスクボードを書く → `plan: approved` → **build** がタスクごとに PR を出す
+- PR に `/merge` → **rebase** が main に載せ直して review へ
+- 毎週月曜 11:00（日本時間）→ **bump-deps** が依存を上げて PR を出す
+- `@claude` とコメントすると、頼んだことをやってくれる
+
+動かせるのは push できる人だけ。マージは基本人がする。
+くわしい使い方と、必要なシークレット（Claude Pro の `CLAUDE_CODE_OAUTH_TOKEN`）・ラベル・リポジトリ設定（「Allow GitHub Actions to create and approve pull requests」）は [docs/agents/README.md](docs/agents/README.md) に。

@@ -1,0 +1,60 @@
+# Interactive @claude in issues and pull request comments.
+# Modeled on yasufabric/core-game's .github/workflows/claude.yml.
+name: Claude
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  claude:
+    # Only humans who can push (OWNER / MEMBER / COLLABORATOR) mentioning @claude.
+    # Anyone can comment on a public repo, so without this check an outsider could
+    # drive the agent while it holds contents:write and CLAUDE_CODE_OAUTH_TOKEN.
+    if: |
+      github.actor != 'claude[bot]' &&
+      github.actor != 'github-actions[bot]' &&
+      (
+        (github.event_name == 'issue_comment' &&
+          contains(github.event.comment.body, '@claude') &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+        (github.event_name == 'pull_request_review_comment' &&
+          contains(github.event.comment.body, '@claude') &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+        (github.event_name == 'issues' &&
+          (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      # actions/checkout v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+      # actions/setup-node v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+          cache: npm
+      - run: npm ci
+      # anthropics/claude-code-action v1.0.296
+      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: >-
+            --max-turns 30
+            --permission-mode acceptEdits
+            --disallowedTools "WebFetch,WebSearch"
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm ci),Bash(npm test:*),Bash(npm run build),Bash(npx tsx:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*)"

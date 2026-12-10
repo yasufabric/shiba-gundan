@@ -1,0 +1,9 @@
+{
+  "bump_deps_forbidden": [".github/", ".agents/", "docs/agents/"],
+  "triage_forbidden": [".github/", ".agents/", "docs/agents/"],
+  "auto_merge": {
+    "triage-fix": [],
+    "bump-deps": ["package.json", "package-lock.json"],
+    "planned-task": []
+  }
+}
