@@ -42,6 +42,13 @@ summary="$(jq -r 'if type == "object" and (.report | type) == "string" then .rep
 findings="$(jq -r 'if type == "object" and (.findings | type) == "array" then (.findings[] | select(type == "string") | "- " + .) else empty end' <<< "${RESULT:-{\}}" 2>/dev/null || true)"
 [ -n "$summary$findings" ] || stop "the review recorded no summary or findings"
 
+round=$((done_rounds + 1))
+# Claim the round before any work, so a second review of the same commit (serialized by
+# the job's concurrency group) counts it and cannot run the same round again.
+printf '%s\n\n%s\n\n%s\n' "### 🏭 fix（自動 ${round}/${cap} 回目）" \
+  "review の指摘を受けて修正ラウンドを始めます。" "<!-- factory-fix-round: ${round} -->" |
+  gh pr comment "$N" --body-file -
+
 delim="FACTORY_EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 {
   echo "proceed=true"
@@ -49,7 +56,7 @@ delim="FACTORY_EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
   echo "head=${head}"
   echo "base=${base}"
   echo "head_sha=${sha}"
-  echo "round=$((done_rounds + 1))"
+  echo "round=${round}"
   echo "request<<${delim}"
   echo "Review summary:"
   printf '%s\n' "$summary"

@@ -306,22 +306,36 @@ jobs:
 
   # Fix round: when review requests changes on a factory build pull request
   # (factory/build-*), the agent gets the review's summary and findings (from the
-  # review job's output, never from comments), edits the pull request head, and the
-  # workflow commits on top of it and pushes as a fast-forward. At most two rounds per
-  # pull request; then a person is needed. Conflicts stay with rebase (`/merge`).
+  # review job's output, never from comments) and edits the pull request head. At most
+  # two rounds per pull request; then a person is needed. Conflicts stay with rebase.
+  # Two jobs: `fix-round` runs the agent and the checks with no write token and hands
+  # over a patch; `fix-round-push` applies it on a fresh runner that never runs the pull
+  # request's code, checks the policy, and pushes as a fast-forward.
   fix-round:
     needs: review
     if: always() && !cancelled() && needs.review.outputs.verdict == 'changes_requested'
+    # One round at a time per pull request, so two reviews cannot claim the same round.
+    concurrency:
+      group: fix-round-${{ needs.review.outputs.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 50
     permissions:
-      contents: write # push the fix on top of the pull request head
-      pull-requests: write # comment on the pull request
-      actions: write # start CI and review again
-      id-token: write
+      contents: read
+      pull-requests: write # only the prep step uses it, for the "cap reached" comment
+      id-token: write # claude-code-action exchanges an OIDC token for its GitHub App token
+    outputs:
+      proceed: ${{ steps.prep.outputs.proceed }}
+      number: ${{ steps.prep.outputs.number }}
+      head: ${{ steps.prep.outputs.head }}
+      base: ${{ steps.prep.outputs.base }}
+      head_sha: ${{ steps.prep.outputs.head_sha }}
+      round: ${{ steps.prep.outputs.round }}
+      status: ${{ steps.pack.outputs.status }}
+      patch: ${{ steps.pack.outputs.patch }}
+      report: ${{ steps.pack.outputs.report }}
     steps:
-      # actions/checkout v4.4.0, the default branch: the round's scripts are copied from it
-      # before the pull request head is checked out, so they never come from the pull request.
+      # actions/checkout v4.4.0, the default branch: the round's scripts come from it.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.repository.default_branch }}
@@ -349,15 +363,17 @@ jobs:
           [ "$(git rev-parse HEAD)" = "$START" ] || { echo "the branch moved after the review; stopping"; exit 1; }
       # actions/setup-node v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        if: steps.prep.outputs.proceed == 'true'
+        if: steps.co.outcome == 'success'
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - if: steps.prep.outputs.proceed == 'true'
+      # A lockfile the pull request broke must not stop the round: the agent may fix it.
+      - if: steps.co.outcome == 'success'
+        continue-on-error: true
         run: npm ci
       # anthropics/claude-code-action v1.0.296
       - id: claude
-        if: steps.prep.outputs.proceed == 'true'
+        if: steps.co.outcome == 'success'
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -387,18 +403,51 @@ jobs:
             --disallowedTools "WebFetch,WebSearch"
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm ci),Bash(npm test:*),Bash(npm run build),Bash(npx tsx:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
             --json-schema '{"type":"object","properties":{"report":{"type":"string"}},"required":["report"]}'
-      - name: Commit, check, push and hand back to review
-        if: steps.prep.outputs.proceed == 'true' && steps.co.outcome == 'success' && !cancelled()
+      # No token here: this step runs the pull request's code (npm ci, test, build).
+      - name: Package the change and run the checks
+        id: pack
+        if: steps.prep.outputs.proceed == 'true' && !cancelled()
+        env:
+          START: ${{ steps.prep.outputs.head_sha }}
+          CO_OUTCOME: ${{ steps.co.outcome }}
+          CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
+          OUTPUT: ${{ steps.claude.outputs.structured_output }}
+        run: bash "$RUNNER_TEMP/factory/fix-round-package.sh"
+
+  fix-round-push:
+    needs: fix-round
+    if: always() && !cancelled() && needs.fix-round.outputs.proceed == 'true'
+    concurrency:
+      group: fix-round-push-${{ needs.fix-round.outputs.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the fix on top of the pull request head
+      pull-requests: write # record the round on the pull request
+      actions: write # start CI and review again
+    steps:
+      # actions/checkout v4.4.0, the default branch; this job never runs the pull request's code.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Apply, check the policy, push and hand back to review
         env:
           GH_TOKEN: ${{ github.token }}
-          N: ${{ steps.prep.outputs.number }}
-          HEAD_BRANCH: ${{ steps.prep.outputs.head }}
-          BASE: ${{ steps.prep.outputs.base }}
-          START: ${{ steps.prep.outputs.head_sha }}
-          ROUND: ${{ steps.prep.outputs.round }}
+          N: ${{ needs.fix-round.outputs.number }}
+          HEAD_BRANCH: ${{ needs.fix-round.outputs.head }}
+          BASE: ${{ needs.fix-round.outputs.base }}
+          START: ${{ needs.fix-round.outputs.head_sha }}
+          ROUND: ${{ needs.fix-round.outputs.round }}
           CAP: "2"
-          OUTPUT: ${{ steps.claude.outputs.structured_output }}
-        run: bash "$RUNNER_TEMP/factory/finish-fix-round.sh"
+          STATUS: ${{ needs.fix-round.outputs.status }}
+          PATCH: ${{ needs.fix-round.outputs.patch }}
+          REPORT: ${{ needs.fix-round.outputs.report }}
+        run: |
+          cp -R .github/factory "$RUNNER_TEMP/factory"
+          bash "$RUNNER_TEMP/factory/finish-fix-round.sh"
 
   plan:
     needs: gate
