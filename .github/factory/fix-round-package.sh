@@ -23,7 +23,8 @@ else
     status="no_changes"
   else
     patch="$(git diff --cached --binary "$START" | gzip -9 | base64 -w0)"
-    if [ "${#patch}" -gt 600000 ]; then
+    # One environment variable holds at most 128 KiB on Linux (the push job gets it as PATCH).
+    if [ "${#patch}" -gt 100000 ]; then
       status="too_big"; patch=""
     elif env -u GH_TOKEN -u GITHUB_TOKEN npm ci --no-audit --no-fund > "${RUNNER_TEMP:-/tmp}/checks.log" 2>&1 &&
          env -u GH_TOKEN -u GITHUB_TOKEN npm test >> "${RUNNER_TEMP:-/tmp}/checks.log" 2>&1 &&
