@@ -131,51 +131,50 @@ function drawSprite(
   ctx.restore()
 }
 
-function drawSky(ctx: CanvasRenderingContext2D, time: number): void {
+function cloud(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+  ctx.beginPath()
+  ctx.ellipse(x, y, 40 * s, 13 * s, 0, 0, Math.PI * 2)
+  ctx.ellipse(x - 24 * s, y + 3 * s, 26 * s, 10 * s, 0, 0, Math.PI * 2)
+  ctx.ellipse(x + 26 * s, y + 4 * s, 28 * s, 10 * s, 0, 0, Math.PI * 2)
+  ctx.ellipse(x + 4 * s, y - 9 * s, 24 * s, 12 * s, 0, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function drawSky(ctx: CanvasRenderingContext2D, _time: number): void {
   const sky = ctx.createLinearGradient(0, 0, 0, LOOK.horizonY + 40)
-  sky.addColorStop(0, '#140824')
-  sky.addColorStop(0.45, '#3a1868')
-  sky.addColorStop(0.78, '#ff6a3a')
-  sky.addColorStop(1, '#ffd27a')
+  sky.addColorStop(0, '#2f8fe8')
+  sky.addColorStop(0.55, '#74c0f5')
+  sky.addColorStop(1, '#d6f0ff')
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, VIEW_W, LOOK.horizonY + 50)
 
-  ctx.fillStyle = 'rgba(255,255,255,0.85)'
-  for (let i = 0; i < 28; i += 1) {
-    const x = (i * 67) % VIEW_W
-    const y = (i * 41) % (LOOK.horizonY - 20)
-    const tw = 0.4 + ((i * 17) % 5) * 0.15 + Math.sin(time * 2 + i) * 0.25
-    ctx.globalAlpha = 0.35 + tw * 0.4
-    ctx.beginPath()
-    ctx.arc(x, y, 1.1 + (i % 3) * 0.35, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  ctx.globalAlpha = 1
-
-  const moonX = 312
-  const moonY = 78
-  const moon = ctx.createRadialGradient(moonX - 8, moonY - 8, 8, moonX, moonY, 36)
-  moon.addColorStop(0, '#fff7d2')
-  moon.addColorStop(1, '#ffc56a')
-  ctx.fillStyle = moon
+  const sunX = 306
+  const sunY = 82
+  const glow = ctx.createRadialGradient(sunX, sunY, 18, sunX, sunY, 80)
+  glow.addColorStop(0, 'rgba(255, 244, 190, 0.75)')
+  glow.addColorStop(1, 'rgba(255, 244, 190, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(sunX - 80, sunY - 80, 160, 160)
+  const sun = ctx.createRadialGradient(sunX - 6, sunY - 6, 4, sunX, sunY, 30)
+  sun.addColorStop(0, '#fffbe0')
+  sun.addColorStop(1, '#ffe16a')
+  ctx.fillStyle = sun
   ctx.beginPath()
-  ctx.arc(moonX, moonY, 32, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = 'rgba(255, 186, 92, 0.45)'
-  ctx.beginPath()
-  ctx.arc(moonX + 8, moonY + 6, 7, 0, Math.PI * 2)
-  ctx.arc(moonX - 10, moonY - 4, 4, 0, Math.PI * 2)
+  ctx.arc(sunX, sunY, 28, 0, Math.PI * 2)
   ctx.fill()
 
-  ctx.fillStyle = 'rgba(255,255,255,0.14)'
-  ctx.beginPath()
-  ctx.ellipse(80, 120, 46, 16, -0.2, 0, Math.PI * 2)
-  ctx.ellipse(120, 128, 34, 12, 0.1, 0, Math.PI * 2)
-  ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'
+  cloud(ctx, 78, 70, 1.1)
+  cloud(ctx, 190, 128, 0.8)
+  ctx.fillStyle = 'rgba(255,255,255,0.8)'
+  cloud(ctx, 320, 160, 0.7)
+  cloud(ctx, 40, 170, 0.6)
 }
 
 function drawBuildings(ctx: CanvasRenderingContext2D, time: number): void {
   const scroll = (time * 28) % 160
+  const walls = ['#f2e4cc', '#cfdcea', '#f0c9b0', '#dfe8c8']
+  const shades = ['#d9c7a8', '#b3c4d8', '#d9a98c', '#c2ceaa']
   for (let side = -1; side <= 1; side += 2) {
     for (let i = 0; i < 7; i += 1) {
       const depth = ((i * 160 - scroll) % 1120 + 1120) % 1120
@@ -183,23 +182,28 @@ function drawBuildings(ctx: CanvasRenderingContext2D, time: number): void {
       const y = LOOK.horizonY + 8 + t * 210
       const h = 70 + (1 - t) * 120
       const w = 46 + (i % 3) * 10
-      const edge = project(side, 0)
       const x = side < 0 ? 8 + (1 - t) * 18 : VIEW_W - w - 8 - (1 - t) * 18
-      void edge
-      ctx.fillStyle = i % 2 === 0 ? '#24143c' : '#1a1030'
+      ctx.fillStyle = walls[i % walls.length]
       ctx.fillRect(x, y - h, w, h)
-      ctx.strokeStyle = 'rgba(255,255,255,0.08)'
+      ctx.fillStyle = shades[i % shades.length]
+      ctx.fillRect(x, y - h, w, 6)
+      ctx.fillRect(side < 0 ? x + w - 6 : x, y - h + 6, 6, h - 6)
+      ctx.strokeStyle = 'rgba(60, 50, 40, 0.35)'
+      ctx.lineWidth = 1.5
       ctx.strokeRect(x, y - h, w, h)
-      const win = i % 2 === 0 ? '#ff4ad8' : '#d6ff3a'
       for (let row = 0; row < 4; row += 1) {
         for (let col = 0; col < 2; col += 1) {
           const lit = (i + row + col) % 3 !== 0
-          ctx.fillStyle = lit ? win : '#120818'
-          ctx.globalAlpha = lit ? 0.85 : 1
-          ctx.fillRect(x + 8 + col * 16, y - h + 12 + row * 18, 8, 10)
+          const wx = x + 8 + col * 16
+          const wy = y - h + 14 + row * 18
+          ctx.fillStyle = lit ? '#bfe6ff' : '#8fb4d4'
+          ctx.fillRect(wx, wy, 8, 10)
+          if (lit) {
+            ctx.fillStyle = 'rgba(255,255,255,0.7)'
+            ctx.fillRect(wx, wy, 3, 4)
+          }
         }
       }
-      ctx.globalAlpha = 1
     }
   }
 }
@@ -210,6 +214,12 @@ function drawRoad(ctx: CanvasRenderingContext2D, time: number): void {
   const farL = project(-1, 980)
   const farR = project(1, 980)
   const bottom = VIEW_H + 40
+  const walk = ctx.createLinearGradient(0, LOOK.horizonY, 0, VIEW_H)
+  walk.addColorStop(0, '#b9d89a')
+  walk.addColorStop(1, '#8fbf6e')
+  ctx.fillStyle = walk
+  ctx.fillRect(0, LOOK.horizonY + 6, VIEW_W, VIEW_H - LOOK.horizonY)
+
   ctx.beginPath()
   ctx.moveTo(farL.x, farL.y)
   ctx.lineTo(farR.x, farR.y)
@@ -217,19 +227,19 @@ function drawRoad(ctx: CanvasRenderingContext2D, time: number): void {
   ctx.lineTo(nearL.x - 30, bottom)
   ctx.closePath()
   const road = ctx.createLinearGradient(0, LOOK.horizonY, 0, VIEW_H)
-  road.addColorStop(0, '#4a2a58')
-  road.addColorStop(0.35, '#2a1840')
-  road.addColorStop(1, '#1a1028')
+  road.addColorStop(0, '#8d949c')
+  road.addColorStop(0.35, '#6c737b')
+  road.addColorStop(1, '#565c64')
   ctx.fillStyle = road
   ctx.fill()
 
+  ctx.fillStyle = '#e9ecef'
   ctx.beginPath()
   ctx.moveTo(farL.x, farL.y)
   ctx.lineTo(nearL.x - 30, bottom)
   ctx.lineTo(nearL.x - 8, bottom)
   ctx.lineTo(farL.x + 8, farL.y)
   ctx.closePath()
-  ctx.fillStyle = '#ff4ad8'
   ctx.fill()
   ctx.beginPath()
   ctx.moveTo(farR.x, farR.y)
@@ -237,11 +247,10 @@ function drawRoad(ctx: CanvasRenderingContext2D, time: number): void {
   ctx.lineTo(nearR.x + 8, bottom)
   ctx.lineTo(farR.x - 8, farR.y)
   ctx.closePath()
-  ctx.fillStyle = '#d6ff3a'
   ctx.fill()
 
   const dash = (time * SCROLL_SPEED * 0.45) % 70
-  ctx.strokeStyle = 'rgba(255, 236, 180, 0.8)'
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'
   ctx.lineWidth = 4
   ctx.setLineDash([18, 22])
   ctx.lineDashOffset = -dash
@@ -254,7 +263,7 @@ function drawRoad(ctx: CanvasRenderingContext2D, time: number): void {
   for (let i = 0; i < 8; i += 1) {
     const dist = ((i * 120 - time * SCROLL_SPEED) % 960 + 960) % 960
     const mark = project(0, dist)
-    ctx.fillStyle = 'rgba(255,255,255,0.05)'
+    ctx.fillStyle = 'rgba(0,0,0,0.05)'
     ctx.beginPath()
     ctx.ellipse(mark.x, mark.y, 26 * mark.scale, 8 * mark.scale, 0, 0, Math.PI * 2)
     ctx.fill()
@@ -1012,7 +1021,7 @@ let backdropKey = ''
 function paintVignette(ctx: CanvasRenderingContext2D): void {
   const vignette = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 180, VIEW_W / 2, VIEW_H / 2, 520)
   vignette.addColorStop(0, 'rgba(0,0,0,0)')
-  vignette.addColorStop(1, 'rgba(0,0,0,0.28)')
+  vignette.addColorStop(1, 'rgba(0,0,0,0.12)')
   ctx.fillStyle = vignette
   ctx.fillRect(0, 0, VIEW_W, VIEW_H)
 }
