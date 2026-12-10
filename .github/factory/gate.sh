@@ -54,7 +54,7 @@ case "$ev" in
         [ "$first_line" = "/triage" ] && agent="triage"
       fi
     fi ;;
-  pull_request_target)
+  pull_request|pull_request_target)
     case "$action" in
       opened|synchronize|reopened|ready_for_review) agent="review" ;;
       labeled) [ "$label" = "merge: run" ] && agent="rebase" ;;
@@ -83,7 +83,7 @@ if [ -n "$who" ]; then
   case "$ev" in
     issue_comment) assoc="$(jq -r '.comment.author_association // ""' "$GITHUB_EVENT_PATH")" ;;
     issues) [ "$action" != "labeled" ] && assoc="$(jq -r '.issue.author_association // ""' "$GITHUB_EVENT_PATH")" ;;
-    pull_request_target) [ "$action" != "labeled" ] && assoc="$(jq -r '.pull_request.author_association // ""' "$GITHUB_EVENT_PATH")" ;;
+    pull_request|pull_request_target) [ "$action" != "labeled" ] && assoc="$(jq -r '.pull_request.author_association // ""' "$GITHUB_EVENT_PATH")" ;;
   esac
   case "$who" in
     *"[bot]") ;;
@@ -100,6 +100,38 @@ fi
 
 # Issues opened by others never start triage; someone who can push asks with /triage or a label.
 if [ "$trusted" != "true" ]; then agent=""; fi
+
+# Duplicate triage: opening an issue by the owner starts triage, and a `/triage` comment
+# right after starts it again. Runs for one issue share a concurrency group and go one at a
+# time, so when a `/triage` run starts, an earlier triage has already posted its comment.
+# `/triage` therefore reruns triage only if a person wrote something on the issue after the
+# last triage comment (new information). Otherwise it is skipped.
+if [ "$agent" = "triage" ] && [ "$ev" = "issue_comment" ] && [ -n "$number" ]; then
+  # No gh --jq here: with --paginate it prints one JSON array per page.
+  pages="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${number}/comments" 2>/dev/null || true)"
+  comments=""
+  if [ -n "$pages" ]; then
+    comments="$(printf '%s' "$pages" | jq -rs '[.[][]] | .[] | [.id, .user.login, ((.body // "") | startswith("### 🏭 triage"))] | @tsv' 2>/dev/null || true)"
+  fi
+  last_triage=""
+  while IFS=$'\t' read -r cid clogin ctriage; do
+    [ "$ctriage" = "true" ] && last_triage="$cid"
+  done <<< "$comments"
+  if [ -n "$last_triage" ]; then
+    new_human="false"
+    seen="false"
+    while IFS=$'\t' read -r cid clogin ctriage; do
+      if [ "$seen" = "true" ]; then
+        case "$clogin" in *"bot"*) ;; *) new_human="true" ;; esac
+      fi
+      [ "$cid" = "$last_triage" ] && seen="true"
+    done <<< "$comments"
+    if [ "$new_human" != "true" ]; then
+      echo "/triage skipped: issue #${number} was already triaged and nobody commented after that. Comment new information, then /triage again."
+      agent=""
+    fi
+  fi
+fi
 
 {
   echo "agent=${agent}"
