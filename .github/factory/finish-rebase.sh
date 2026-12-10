@@ -28,16 +28,26 @@ if [ "$STATUS" = "conflict" ]; then
   resolved="$(printf '%s' "${OUTPUT:-}" | jq -r 'if type == "object" and (.resolved | type) == "boolean" then (.resolved | tostring) else "missing" end' 2>/dev/null || echo missing)"
   [ "$resolved" = "true" ] || abort_and_report "Claude が「すべて解消した」と報告しなかったので（resolved=${resolved}）、rebase を中止しました。人が解消してください。"
 
-  # Modify/delete conflicts leave no conflict markers, so a marker check cannot tell
-  # whether the file was kept or deleted on purpose. Leave those to a person.
-  md=""
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    stages="$(git ls-files -u -- "$f" | awk '{print $3}' | sort -u | tr -d '\n')"
-    case "$stages" in *2*) ;; *) md="${md}${f} " ;; esac
-    case "$stages" in *3*) ;; *) md="${md}${f} " ;; esac
-  done < "$conflicted"
-  [ -z "$md" ] || abort_and_report "片方が削除し、もう片方が変更したコンフリクトがあるので rebase を中止しました（マーカーが出ないため自動では判断しません）: ${md}"
+  # Classify the conflicts from `git status --porcelain` (XY: X = upstream/main side,
+  # Y = the pull request commit being replayed), not from missing index stages alone:
+  #   UD / DU  one side deleted the file, the other changed or renamed it  -> modify/delete
+  #   DD       the original path is gone on both sides; with AU / UA (each side's new
+  #            name) it is a rename/rename conflict
+  #   AU / UA  a path added by one side only
+  # Modify/delete and rename/delete leave no conflict markers, so a marker check cannot
+  # tell whether the file was kept or deleted on purpose. Rename/rename needs a choice
+  # of name. All of these are left to a person. Content conflicts (UU, AA) go on.
+  md=""; rr=""
+  while IFS= read -r -d '' entry; do
+    xy="${entry:0:2}"
+    f="${entry:3}"
+    case "$xy" in
+      UD|DU) md="${md}${f} " ;;
+      DD|AU|UA) rr="${rr}${f} " ;;
+    esac
+  done < <(git status --porcelain=v1 -z --untracked-files=no)
+  [ -z "$md" ] || abort_and_report "片方が削除し、もう片方が変更（またはリネーム）したコンフリクトがあるので rebase を中止しました（マーカーが出ないため自動では判断しません）: ${md}"
+  [ -z "$rr" ] || abort_and_report "両側が同じファイルを別々の名前にリネームした（rename/rename）コンフリクトがあるので rebase を中止しました（どちらの名前にするかは人が決めます）: ${rr}"
 
   # Claude resolves files in the working tree and does not run git. A file is resolved when
   # it has no conflict markers left; only then is it staged, and only the files that conflicted.

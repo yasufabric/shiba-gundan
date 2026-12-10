@@ -13,7 +13,7 @@ Read `AGENTS.md` from `main` (`git show origin/main:AGENTS.md`) for the game's r
 
 - For each conflicted file, read both sides (`git diff` shows the conflict markers) and keep both changes where they do not contradict. When they contradict, prefer the game rules in `AGENTS.md` and say so.
 - Remove every conflict marker.
-- A file that one side deleted and the other changed has no markers. The workflow stops on those and leaves them to a person, so report `resolved: false` if you see one.
+- A file that one side deleted and the other changed or renamed has no markers, and neither does a rename/rename conflict (both sides renamed the same file to different names). The workflow stops on those and leaves them to a person, so report `resolved: false` if you see one.
 - Return `resolved: true` only if every conflict is resolved.
 - Never resolve files under `.github/`, `.agents/` or `docs/agents/`. If one conflicts, leave it and say so.
 - Lockfile (`package-lock.json`): take `main`'s version with `git checkout origin/main -- package-lock.json`, then run `npm install` to regenerate it from `package.json`.
