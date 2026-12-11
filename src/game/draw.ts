@@ -206,10 +206,10 @@ function drawRuins(ctx: CanvasRenderingContext2D): void {
     for (let i = 0; i < 6; i += 1) {
       const seed = i * 13 + (side < 0 ? 0 : 101)
       const t = (i + 0.15 + hash01(seed) * 0.3) / 6 // 0 遠景 〜 1 手前
-      const s = 0.28 + t * 0.9
+      const s = 0.4 + t * 1.0
       const baseY = LOOK.horizonY + 4 + Math.pow(t, 1.35) * (VIEW_H - LOOK.horizonY + 120)
-      const w = (44 + hash01(seed + 1) * 26) * s * 1.25
-      const h = (70 + hash01(seed + 2) * 80) * s * 1.15
+      const w = (44 + hash01(seed + 1) * 26) * s * 1.35
+      const h = (70 + hash01(seed + 2) * 80) * s * 1.35
       // 道の縁より外側に、少し重ねて置く
       const edge = roadEdgeX(side, baseY)
       const x = side < 0 ? edge + 10 * s - w : edge - 10 * s
@@ -320,13 +320,13 @@ function drawBarricades(ctx: CanvasRenderingContext2D): void {
     { side: 1, t: 0.84, kind: 'block' },
   ]
   for (const [n, spot] of spots.entries()) {
-    const s = 0.3 + spot.t * 0.95
+    const s = 0.6 + spot.t * 1.1
     const baseY = LOOK.horizonY + 10 + Math.pow(spot.t, 1.3) * (VIEW_H - LOOK.horizonY - 40)
     const edge = roadEdgeX(spot.side, baseY)
     const x = edge + spot.side * 4 * s
     if (spot.kind === 'block') {
-      const w = 70 * s
-      const h = 30 * s
+      const w = 84 * s
+      const h = 38 * s
       const topW = w * 0.72
       const x0 = spot.side < 0 ? x - w : x
       ctx.beginPath()
@@ -360,14 +360,14 @@ function drawBarricades(ctx: CanvasRenderingContext2D): void {
       ctx.stroke()
     } else {
       // 土のうを 3 段
-      const bw = 22 * s
-      const bh = 10 * s
+      const bw = 30 * s
+      const bh = 14 * s
       const rows = [3, 2, 1]
       for (let row = 0; row < rows.length; row += 1) {
         const count = rows[row]
         for (let c = 0; c < count; c += 1) {
           const off = (c - (count - 1) / 2) * bw * 0.95
-          const cx = x + spot.side * (bw * 1.6) + off
+          const cx = x + spot.side * (bw * 2.2) + off
           const cy = baseY - bh * 0.5 - row * bh * 0.85
           ctx.beginPath()
           ctx.ellipse(cx, cy, bw / 2, bh / 2, 0, 0, Math.PI * 2)
